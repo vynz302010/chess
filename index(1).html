@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Titan Chess — Lawan Bot UI</title>
+    <style>
+        /* ==================== DESIGN TOKENS ==================== */
+        :root {
+            --bg-canvas: #1f2e25;
+            --bg-sidebar: #16211b;
+            --bg-panel: #19241e;
+            --bg-panel-elevated: #223028;
+            --bg-panel-inset: #131c17;
+            --bg-bubble: #f4f5f0;
+            --text-primary: #eef2ee;
+            --text-secondary: #a2b0a6;
+            --text-muted: #6f8074;
+            --text-dark: #1b221e;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.16);
+            --accent: #7ea84f;
+            --accent-hover: #8cb75c;
+            --accent-dark: #5f8239;
+            --emerald: #26b877;
+            --gold: #d9a74a;
+
+            /* Chessboard squares — matches screenshot sage-stone & alabaster */
+            --sq-light: #e2e4d6;
+            --sq-dark: #8f9d92;
+            --sq-coord-light: #5c6a60;
+            --sq-coord-dark: #eef0e6;
+            --arrow-color: #7ea84f;
+
+            /* Exact pixel proportions measured from the 1920x1080 screenshot (content viewport 1920x932):
+               213 (sidebar) + 44 (gap) + 20 (eval) + 9 (gap) + 760 (board) + 64 (gap) + 376 (bot panel) + 39 (gap) + 395 (far right) = 1920px
+               22 (top) + 60 (opp row) + 760 (board) + 90 (player row + bottom) = 932px */
+            --board-size: min(calc(760 / 1920 * 100vw), calc(760 / 932 * 100vh));
+            --sidebar-w: calc(213 / 1920 * 100vw);
+            --left-gap: calc(44 / 1920 * 100vw);
+            --eval-bar-w: max(14px, calc(20 / 1920 * 100vw));
+            --board-gap: max(5px, calc(9 / 1920 * 100vw));
+            --mid-gap: calc(64 / 1920 * 100vw);
+            --right-panel-w: calc(376 / 1920 * 100vw);
+            --panel-right-gap: calc(39 / 1920 * 100vw);
+            --far-right-w: calc(395 / 1920 * 100vw);
+            --top-pad: calc(22 / 932 * 100vh);
+            --opp-row-h: calc(60 / 932 * 100vh);
+            --me-row-h: calc(62 / 932 * 100vh);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 42% 18%, rgba(62, 102, 75, 0.28), transparent 52%),
+                linear-gradient(160deg, #1a2720 0%, #15211b 55%, #111a15 100%);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        button, select {
+            font-family: inherit;
+            color: inherit;
+            cursor: pointer;
+        }
+
+        /* ==================== 4-COLUMN EXACT LAYOUT ==================== */
+        .app-shell {
+            display: flex;
+            align-items: stretch;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ==================== 1. LEFT SIDEBAR ==================== */
+        .sidebar {
+            width: var(--sidebar-w);
+            flex: 0 0 var(--sidebar-w);
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 12px 12px 10px;
+            height: 100vh;
+            user-select: none;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 4px 6px 14px;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: #f3f5f1;
+        }
+
+        .brand-mark {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            background: var(--accent);
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            color: #131c10;
+        }
+
+        .nav-list {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            height: 36px;
+            padding: 0 8px;
+            border-radius: 7px;
+            border: none;
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 600;
+            text-align: left;
+            transition: background 0.14s ease;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .nav-item.active {
+            background: rgba(126, 168, 79, 0.16);
+            color: #cfe6b3;
+        }
+
+        .nav-item.muted {
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .nav-icon {
+            width: 18px;
+            height: 18px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            opacity: 0.9;
+        }
+
+        .nav-cta {
+            margin-top: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(93, 178, 255, 0.28);
+            background: rgba(45, 136, 224, 0.14);
+            color: #82c6ff;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.2;
+            text-align: left;
+        }
+
+        .sidebar-footer {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+
+        .profile-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 6px;
+            border-radius: 7px;
+        }
+
+        .profile-avatar {
+            width: 26px;
+            height: 26px;
+            border-radius: 5px;
+            background: linear-gradient(135deg, #3f5746 0%, #26382c 100%);
+            border: 1px solid var(--border-strong);
+            display: grid;
+            place-items: center;
+            font-size: 11px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .profile-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .sidebar-mini-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0 4px;
+        }
+
+        .mini-icon-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+        }
+
+        .mini-icon-btn:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+        }
+
+        /* ==================== 2. CENTER BOARD STAGE ==================== */
+        .board-stage {
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            height: 100vh;
+            padding: var(--top-pad) var(--mid-gap) 0 var(--left-gap);
+            position: relative;
+        }
+
+        .board-column {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            width: calc(var(--board-size) + var(--eval-bar-w) + var(--board-gap));
+        }
+
+        .player-row {
+            height: var(--opp-row-h);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-left: calc(var(--eval-bar-w) + var(--board-gap));
+        }
+
+        .board-column > .player-row:last-child {
+            height: var(--me-row-h);
+            align-items: flex-start;
+            padding-top: calc(15 / 932 * 100vh);
+        }
+
+        .player-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .player-avatar {
+            width: clamp(32px, calc(48 / 932 * 100vh), 48px);
+            height: clamp(32px, calc(48 / 932 * 100vh), 48px);
+            border-radius: 5px;
+            background: var(--bg-panel-elevated);
+            border: 1px solid var(--border-strong);
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .player-avatar.bot {
+            background: linear-gradient(135deg, #2d3832 0%, #1a211d 100%);
+            color: #d6e4c5;
+        }
+
+        .player-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            white-space: nowrap;
+        }
+
+        .player-name {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .player-rating {
+            color: var(--text-secondary);
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .badge-flag {
+            display: inline-block;
+            width: 14px;
+            height: 10px;
+            border-radius: 2px;
+            background: linear-gradient(180deg, #c93b3b 0 50%, #f1f1ef 50% 100%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            flex-shrink: 0;
+        }
+
+        .badge-flag.us {
+            background:
+                linear-gradient(90deg, #284b8c 0 42%, transparent 42%),
+                repeating-linear-gradient(180deg, #c93b3b 0 2px, #f1f1ef 2px 4px);
+        }
+
+        .board-and-eval {
+            display: flex;
+            align-items: stretch;
+            gap: var(--board-gap);
+        }
+
+        /* Eval bar matching exact board height */
+        .eval-bar {
+            width: var(--eval-bar-w);
+            height: var(--board-size);
+            border-radius: 3px;
+            background: #2b2926;
+            border: 1px solid rgba(0, 0, 0, 0.45);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            flex-shrink: 0;
+        }
+
+        .eval-fill-white {
+            width: 100%;
+            height: 50%;
+            background: #f2f2ee;
+            transition: height 0.25s ease;
+        }
+
+        .eval-label {
+            position: absolute;
+            bottom: 3px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 7px;
+            font-weight: 700;
+            color: #1e211e;
+            letter-spacing: -0.2px;
+            font-variant-numeric: tabular-nums;
+            pointer-events: none;
+        }
+
+        /* Exact Square Chessboard */
+        .chessboard {
+            width: var(--board-size);
+            height: var(--board-size);
+            position: relative;
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 100%;
+            height: 100%;
+        }
+
+        .sq {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .sq.light {
+            background-color: var(--sq-light);
+            background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(120, 128, 110, 0.08) 100%);
+        }
+
+        .sq.dark {
+            background-color: var(--sq-dark);
+            background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(35, 50, 40, 0.18) 100%);
+        }
+
+        .sq.selected::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: rgba(126, 168, 79, 0.42);
+            pointer-events: none;
+        }
+
+        .sq.last-move::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: rgba(214, 224, 110, 0.34);
+            pointer-events: none;
+        }
+
+        .sq svg.piece {
+            width: 86%;
+            height: 86%;
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
+            filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+        }
+
+        .coord {
+            position: absolute;
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 1;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .sq.light .coord { color: var(--sq-coord-light); }
+        .sq.dark .coord  { color: var(--sq-coord-dark); }
+        .coord.rank { top: 3px; left: 4px; }
+        .coord.file { bottom: 3px; right: 4px; }
+
+        .board-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* ==================== 3. RIGHT BOT PANEL ==================== */
+        .bot-panel {
+            width: var(--right-panel-w);
+            flex: 0 0 var(--right-panel-w);
+            margin-top: var(--top-pad);
+            margin-right: var(--panel-right-gap);
+            height: calc(100vh - var(--top-pad) - 18px);
+            border-radius: 10px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-strong);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        }
+
+        .panel-header {
+            height: 48px;
+            padding: 0 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .panel-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .panel-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px 14px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* Bot quote card */
+        .bot-quote-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .bot-portrait {
+            width: 56px;
+            height: 56px;
+            border-radius: 10px;
+            background: linear-gradient(145deg, #324138 0%, #1d2822 100%);
+            border: 1px solid var(--border-strong);
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            font-size: 24px;
+        }
+
+        .speech-bubble {
+            position: relative;
+            flex: 1;
+            background: var(--bg-bubble);
+            color: var(--text-dark);
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 1.38;
+        }
+
+        .speech-bubble::before {
+            content: '';
+            position: absolute;
+            left: -6px;
+            top: 16px;
+            width: 12px;
+            height: 12px;
+            background: var(--bg-bubble);
+            transform: rotate(45deg);
+            border-radius: 1px;
+        }
+
+        .bot-headline {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .bot-headline h2 {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .bot-headline .rating {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .timer-pill {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 4px;
+            background: rgba(126, 168, 79, 0.18);
+            color: #c2df9e;
+            border: 1px solid rgba(126, 168, 79, 0.35);
+        }
+
+        .bot-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+
+        .bot-tile {
+            position: relative;
+            aspect-ratio: 1 / 1.06;
+            border-radius: 9px;
+            background: var(--bg-panel-elevated);
+            border: 2px solid transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 4px 5px;
+            transition: border-color 0.14s ease, transform 0.12s ease;
+        }
+
+        .bot-tile:hover {
+            border-color: var(--border-strong);
+            transform: translateY(-1px);
+        }
+
+        .bot-tile.active {
+            border-color: var(--accent);
+            background: #27382e;
+        }
+
+        .bot-tile-emblem {
+            width: 34px;
+            height: 34px;
+            border-radius: 7px;
+            display: grid;
+            place-items: center;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .bot-tile-score {
+            font-size: 10px;
+            font-weight: 700;
+            color: #6fe3a9;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Progress milestone bar */
+        .progress-track {
+            position: relative;
+            height: 10px;
+            border-radius: 999px;
+            background: var(--bg-panel-inset);
+            border: 1px solid var(--border);
+            margin: 12px 0 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 82%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #1ea367 0%, #30cc84 100%);
+        }
+
+        .progress-meta {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11.5px;
+            color: var(--text-secondary);
+        }
+
+        .progress-meta strong {
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Bottom controls inside bot panel */
+        .panel-footer {
+            padding: 12px 14px 14px;
+            border-top: 1px solid var(--border);
+            background: var(--bg-panel);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .options-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .opsi-select {
+            height: 38px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-panel-elevated);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .side-picker {
+            display: grid;
+            grid-template-columns: repeat(3, 34px);
+            gap: 4px;
+        }
+
+        .side-btn {
+            height: 38px;
+            border-radius: 6px;
+            border: 2px solid transparent;
+            background: var(--bg-panel-elevated);
+            display: grid;
+            place-items: center;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .side-btn.white { color: #f4f5f0; }
+        .side-btn.black { color: #9ea8a0; }
+        .side-btn.active {
+            border-color: var(--accent);
+            background: rgba(126, 168, 79, 0.2);
+        }
+
+        .play-cta {
+            width: 100%;
+            height: 50px;
+            border: none;
+            border-radius: 9px;
+            background: var(--accent);
+            box-shadow: 0 4px 0 var(--accent-dark);
+            color: #f8faf5;
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+            transition: background 0.12s ease, transform 0.08s ease;
+        }
+
+        .play-cta:hover {
+            background: var(--accent-hover);
+        }
+
+        .play-cta:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 var(--accent-dark);
+        }
+
+        /* ==================== 4. FAR-RIGHT COMPANION CARD ==================== */
+        /* Preserves the exact 4-column width & offset so the chessboard stays identically sized */
+        .companion-slot {
+            flex: 1 0 var(--far-right-w);
+            min-width: var(--far-right-w);
+            background: #141e18;
+            border-left: 1px solid var(--border);
+            padding: var(--top-pad) 16px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            height: 100vh;
+            overflow-y: auto;
+        }
+
+        .companion-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .companion-card h3 {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .companion-card p {
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .stat-box {
+            background: var(--bg-panel-inset);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+
+        .stat-label {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .stat-val {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+            margin-top: 2px;
+        }
+
+        .move-history {
+            display: grid;
+            grid-template-columns: 24px 1fr 1fr;
+            gap: 4px;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .mh-num { color: var(--text-muted); text-align: right; padding-right: 4px; }
+        .mh-cell {
+            padding: 3px 6px;
+            border-radius: 4px;
+            background: var(--bg-panel-inset);
+            color: var(--text-secondary);
+        }
+        .mh-cell.latest {
+            background: rgba(126, 168, 79, 0.2);
+            color: #d9f0be;
+            font-weight: 600;
+        }
+
+        .companion-btn {
+            height: 36px;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-panel-elevated);
+            color: var(--text-primary);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .companion-btn:hover {
+            background: #2b3d32;
+        }
+
+        /* Responsive fallback for narrow screens */
+        @media (max-width: 1080px) {
+            :root {
+                --far-right-w: 0px;
+                --panel-right-gap: 16px;
+                --board-size: min(calc(760 / 1525 * 100vw), calc(760 / 932 * 100vh));
+            }
+            .companion-slot { display: none; }
+        }
+    </style>
+    <style>
+        /* Separate board-only window for an authorized broadcast output. */
+        body.broadcast-view .app-shell { justify-content: center; align-items: center; }
+        body.broadcast-view .app-shell > :not(.board-stage) { display: none !important; }
+        body.broadcast-view .board-stage {
+            width: 100vw; height: 100vh; padding: 0; margin: 0;
+            align-items: center; justify-content: center; flex: 1 1 auto;
+        }
+        body.broadcast-view .board-column {
+            width: min(94vmin, 94vmin);
+            align-items: center;
+        }
+        body.broadcast-view .player-row,
+        body.broadcast-view .eval-bar { display: none !important; }
+        body.broadcast-view .board-and-eval { gap: 0; }
+        body.broadcast-view .chessboard {
+            width: min(94vmin, 94vmin); height: min(94vmin, 94vmin);
+        }
+        body.broadcast-view #boardOverlay { display: none !important; }
+        body.broadcast-view { overflow: hidden; }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- 1. Left Navigation Sidebar -->
+        <aside class="sidebar">
+            <div>
+                <div class="brand">
+                    <span class="brand-mark">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 22H5v-2h14v2m-2-3H7l1-5h8l1 5m-1-7H8l1-4h6l1 4M12 2a2.5 2.5 0 0 1 2.5 2.5c0 .9-.5 1.7-1.2 2.1L14 8h-4l.7-1.4A2.5 2.5 0 0 1 12 2Z"/></svg>
+                    </span>
+                    <span>Chess</span>
+                </div>
+
+                <nav class="nav-list">
+                    <button class="nav-item active" type="button">
+                        <span class="nav-icon">♟</span>
+                        <span>Bermain</span>
+                    </button>
+                    <button class="nav-item" type="button">
+                        <span class="nav-icon">🧩</span>
+                        <span>Teka-Teki</span>
+                    </button>
+                    <button class="nav-item" type="button">
+                        <span class="nav-icon">🎓</span>
+                        <span>Belajar</span>
+                    </button>
+                    <button class="nav-item muted" type="button">
+                        <span class="nav-icon">⌄</span>
+                        <span>Selengkapnya</span>
+                    </button>
+                </nav>
+
+                <button class="nav-cta" type="button">
+                    <span>◆</span>
+                    <span>Mode<br>Analisis</span>
+                </button>
+            </div>
+
+            <div class="sidebar-footer">
+                <button class="nav-item muted" type="button">
+                    <span class="nav-icon">⌕</span>
+                    <span>Cari</span>
+                </button>
+                <div class="profile-row">
+                    <div class="profile-avatar">V</div>
+                    <div class="profile-name">Vynzzz911</div>
+                </div>
+                <div class="sidebar-mini-actions">
+                    <button class="mini-icon-btn" type="button" title="Pesan">✉</button>
+                    <button class="mini-icon-btn" type="button" title="Pengaturan">⚙</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 2. Main Chessboard Stage -->
+        <main class="board-stage">
+            <div class="board-column">
+                <!-- Opponent row -->
+                <div class="player-row">
+                    <div class="player-info">
+                        <div class="player-avatar bot" id="oppAvatar">♞</div>
+                        <div class="player-meta">
+                            <span class="player-name" id="oppName">Dark Square Knight</span>
+                            <span class="player-rating" id="oppRating">(1800)</span>
+                            <span class="badge-flag us"></span>
+                        </div>
+                    </div>
+                    <button class="mini-icon-btn" id="btnFlipBoard" type="button" title="Balik papan">⚙</button>
+                </div>
+
+                <!-- Eval Bar + Square Board -->
+                <div class="board-and-eval">
+                    <div class="eval-bar" aria-label="Evaluation bar">
+                        <div class="eval-fill-white" id="evalFill"></div>
+                        <span class="eval-label" id="evalLabel">+0.0</span>
+                    </div>
+
+                    <div class="chessboard" id="chessboard">
+                        <div class="board-grid" id="boardGrid"></div>
+                        <div class="board-overlay" id="boardOverlay"></div>
+                    </div>
+                </div>
+
+                <!-- Player row -->
+                <div class="player-row">
+                    <div class="player-info">
+                        <div class="player-avatar">V</div>
+                        <div class="player-meta">
+                            <span class="player-name">Vynzzz911</span>
+                            <span class="badge-flag"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 3. Right Control Panel ("Lawan Bot") -->
+        <section class="bot-panel">
+            <div class="panel-header">
+                <div class="panel-title">
+                    <span>🤖</span>
+                    <span>Lawan Bot</span>
+                </div>
+                <button class="mini-icon-btn" id="btnMute" type="button" title="Suara">🔊</button>
+            </div>
+
+            <div class="panel-scroll">
+                <div class="bot-quote-row">
+                    <div class="bot-portrait" id="botPortrait">♞</div>
+                    <div class="speech-bubble" id="botQuote">
+                        Hadirin sekalian, akulah sang malam. Akulah keadilan.
+                    </div>
+                </div>
+
+                <div class="bot-headline">
+                    <h2 id="botTitle">Dark Square Knight</h2>
+                    <span class="rating" id="botRating">1800</span>
+                    <span class="badge-flag us"></span>
+                </div>
+
+                <div>
+                    <div class="section-head">
+                        <div class="section-title">Pahlawan Endgame</div>
+                        <span class="timer-pill">5D</span>
+                    </div>
+
+                    <div class="bot-grid" id="botGrid"></div>
+
+                    <div class="progress-track">
+                        <div class="progress-fill"></div>
+                    </div>
+                    <div class="progress-meta">
+                        <span>Kumpulkan untuk<br>Membuka Hadiah</span>
+                        <strong>140/125</strong>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="section-head">
+                        <div class="section-title">Semua Bot</div>
+                    </div>
+                    <p style="font-size:12px;color:var(--text-secondary);">
+                        Pilih bot dari daftar di atas untuk mengganti lawan, rating, dan dialog pembuka.
+                    </p>
+                </div>
+            </div>
+
+            <div class="panel-footer">
+                <div class="options-row">
+                    <select class="opsi-select" id="modeSelect" aria-label="Opsi permainan">
+                        <option value="standard">Opsi · Standar</option>
+                        <option value="assisted">Opsi · Bantuan</option>
+                        <option value="challenge">Opsi · Tantangan</option>
+                    </select>
+                    <div class="side-picker" role="group" aria-label="Pilih warna">
+                        <button class="side-btn white active" data-side="w" type="button" title="Main Putih">♔</button>
+                        <button class="side-btn" data-side="r" type="button" title="Acak">?</button>
+                        <button class="side-btn black" data-side="b" type="button" title="Main Hitam">♚</button>
+                    </div>
+                </div>
+                <button class="play-cta" id="btnPlay" type="button">Bermain</button>
+            </div>
+        </section>
+
+        <!-- 4. Far-Right Companion Slot (preserves screenshot's 4-column balance) -->
+        <aside class="companion-slot">
+            <div class="companion-card">
+                <h3>Ringkasan Sesi</h3>
+                <p>Panel pendamping ini menjaga ukuran papan &amp; proporsi layar tetap identik dengan layout referensi tanpa iklan.</p>
+                <div class="stat-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">Evaluasi</div>
+                        <div class="stat-val" id="statEval">+0.0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Langkah</div>
+                        <div class="stat-val" id="statMoves">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="companion-card">
+                <h3>Notasi Cepat</h3>
+                <div class="move-history" id="moveHistory">
+                    <span class="mh-num">1.</span>
+                    <span class="mh-cell latest">c4 (saran)</span>
+                    <span class="mh-cell">...</span>
+                </div>
+            </div>
+
+            <div class="companion-card">
+                <h3>Kontrol Papan</h3>
+                <button class="companion-btn" id="btnToggleArrow" type="button">Sembunyikan Panah</button>
+                <button class="companion-btn" id="btnBroadcastView" type="button">Buka Tampilan Broadcast</button>
+                <button class="companion-btn" id="btnResetBoard" type="button">Reset Posisi Awal</button>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // ---- Bot data ----
+        const BOTS = [
+            { id: 'grook',  name: 'Grook',              rating: 300,  points: 5,  icon: '♜', color: '#4f5d47', quote: 'Aku baru bangun dari benteng batu. Ayo main pelan-pelan!' },
+            { id: 'sable',  name: 'Scarlet Tactician',  rating: 800,  points: 8,  icon: '♛', color: '#6b3b42', quote: 'Jangan tinggalkan bidakmu tanpa penjaga.' },
+            { id: 'jade',   name: 'Emerald Sentinel',   rating: 1200, points: 12, icon: '♝', color: '#2b5e46', quote: 'Struktur pion yang rapi memenangkan endgame.' },
+            { id: 'aurora', name: 'Solar Champion',     rating: 1500, points: 20, icon: '♚', color: '#6b5831', quote: 'Kontrol pusat dulu, baru luncurkan serangan!' },
+            { id: 'knight', name: 'Dark Square Knight', rating: 1800, points: 30, icon: '♞', color: '#2f3d35', quote: 'Hadirin sekalian, akulah sang malam. Akulah keadilan.' }
+        ];
+
+        // ---- Crisp inline SVG pieces (dark emerald & warm ivory like screenshot) ----
+        function pieceSvg(code) {
+            const isW = code[0] === 'w';
+            const fill = isW ? '#f2eedf' : '#244637';
+            const stroke = isW ? '#232b26' : '#0f1f18';
+            const detail = isW ? '#232b26' : '#96c2ac';
+            const t = code[1];
+            const paths = {
+                p: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`,
+                r: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3M31 17v12.5H14V17M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23M14 17h17M14 29.5h17" fill="none" stroke="${detail}" stroke-width="1"/></g>`,
+                n: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.04-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.99-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.99 2.5-3c1 0 1 3 1 3"/><circle cx="9.5" cy="25.5" r=".8" fill="${detail}" stroke="none"/><circle cx="15" cy="15.5" r="1" fill="${detail}" stroke="none"/></g>`,
+                b: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" fill="none" stroke="${detail}"/></g>`,
+                q: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2"/><circle cx="14" cy="9" r="2"/><circle cx="22.5" cy="8" r="2"/><circle cx="31" cy="9" r="2"/><circle cx="39" cy="12" r="2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="${detail}" stroke-width="1"/></g>`,
+                k: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" fill="none"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" fill="none" stroke="${detail}" stroke-width="1"/></g>`
+            };
+            return `<svg class="piece" viewBox="0 0 45 45" xmlns="http://www.w3.org/2000/svg">${paths[t] || ''}</svg>`;
+        }
+
+        const INITIAL_BOARD = [
+            ['br','bn','bb','bq','bk','bb','bn','br'],
+            ['bp','bp','bp','bp','bp','bp','bp','bp'],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            [null,null,null,null,null,null,null,null],
+            ['wp','wp','wp','wp','wp','wp','wp','wp'],
+            ['wr','wn','wb','wq','wk','wb','wn','wr']
+        ];
+
+        const FILES = 'abcdefgh';
+        let board = INITIAL_BOARD.map(r => r.slice());
+        let orientation = 'w';
+        let selected = null;
+        let showArrow = true;
+        let activeBotId = 'knight';
+        let moves = [];
+        const IS_BROADCAST_VIEW = new URLSearchParams(location.search).get('broadcast') === '1';
+        const broadcastChannel = ('BroadcastChannel' in window)
+            ? new BroadcastChannel('titan-chess-board-sync') : null;
+        if (IS_BROADCAST_VIEW) document.body.classList.add('broadcast-view');
+
+        function publishBoardState() {
+            if (!IS_BROADCAST_VIEW && broadcastChannel) {
+                broadcastChannel.postMessage({ board, orientation, moves });
+            }
+        }
+
+        if (broadcastChannel) {
+            broadcastChannel.addEventListener('message', (event) => {
+                if (!event.data) return;
+                if (!IS_BROADCAST_VIEW && event.data.requestState === true) {
+                    publishBoardState();
+                    return;
+                }
+                if (!IS_BROADCAST_VIEW || !Array.isArray(event.data.board)) return;
+                board = event.data.board.map(row => row.slice());
+                orientation = event.data.orientation === 'b' ? 'b' : 'w';
+                moves = Array.isArray(event.data.moves) ? event.data.moves.slice() : [];
+                showArrow = false;
+                renderBoard();
+                updateMoves();
+            });
+            if (IS_BROADCAST_VIEW) broadcastChannel.postMessage({ requestState: true });
+        }
+
+        const boardGrid = document.getElementById('boardGrid');
+        const boardOverlay = document.getElementById('boardOverlay');
+
+        function renderBoard() {
+            let html = '';
+            for (let vr = 0; vr < 8; vr++) {
+                for (let vc = 0; vc < 8; vc++) {
+                    const r = orientation === 'w' ? vr : 7 - vr;
+                    const c = orientation === 'w' ? vc : 7 - vc;
+                    const sqName = FILES[c] + (8 - r);
+                    const isLight = (r + c) % 2 === 0;
+                    const isSel = selected === sqName;
+                    const piece = board[r][c];
+                    html += `<div class="sq ${isLight ? 'light' : 'dark'}${isSel ? ' selected' : ''}" data-r="${r}" data-c="${c}" data-sq="${sqName}">`;
+                    if (vc === 0) html += `<span class="coord rank">${8 - r}</span>`;
+                    if (vr === 7) html += `<span class="coord file">${FILES[c]}</span>`;
+                    if (piece) html += pieceSvg(piece);
+                    html += '</div>';
+                }
+            }
+            boardGrid.innerHTML = html;
+
+            boardGrid.querySelectorAll('.sq').forEach(el => {
+                el.addEventListener('click', () => handleSquareClick(+el.dataset.r, +el.dataset.c, el.dataset.sq));
+            });
+
+            renderArrow();
+            publishBoardState();
+        }
+
+        function renderArrow() {
+            boardOverlay.innerHTML = '';
+            if (!showArrow || IS_BROADCAST_VIEW) return;
+            // Default sample arrow c2 -> c4 (matching screenshot)
+            drawArrow('c2', 'c4', '#7ea84f');
+        }
+
+        function sqCenter(sq) {
+            const c = FILES.indexOf(sq[0]);
+            const r = 8 - parseInt(sq[1], 10);
+            const vc = orientation === 'w' ? c : 7 - c;
+            const vr = orientation === 'w' ? r : 7 - r;
+            return { x: vc * 100 + 50, y: vr * 100 + 50 };
+        }
+
+        function drawArrow(from, to, color) {
+            const f = sqCenter(from);
+            const t = sqCenter(to);
+            const ang = Math.atan2(t.y - f.y, t.x - f.x);
+            const x2 = t.x - Math.cos(ang) * 28;
+            const y2 = t.y - Math.sin(ang) * 28;
+            boardOverlay.innerHTML = `
+                <svg viewBox="0 0 800 800" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.86;pointer-events:none;">
+                    <defs>
+                        <marker id="ah" markerWidth="3.2" markerHeight="3.2" refX="1.8" refY="1.6" orient="auto">
+                            <polygon points="0 0, 3.2 1.6, 0 3.2" fill="${color}" />
+                        </marker>
+                    </defs>
+                    <line x1="${f.x}" y1="${f.y}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="24" stroke-linecap="butt" marker-end="url(#ah)" />
+                </svg>
+            `;
+        }
+
+        function handleSquareClick(r, c, sqName) {
+            if (!selected) {
+                if (board[r][c]) selected = sqName;
+            } else if (selected === sqName) {
+                selected = null;
+            } else {
+                const fc = FILES.indexOf(selected[0]);
+                const fr = 8 - parseInt(selected[1], 10);
+                board[r][c] = board[fr][fc];
+                board[fr][fc] = null;
+                moves.push(sqName);
+                selected = null;
+                showArrow = false;
+                document.getElementById('btnToggleArrow').textContent = 'Tampilkan Panah';
+                updateMoves();
+            }
+            renderBoard();
+        }
+
+        function updateMoves() {
+            document.getElementById('statMoves').textContent = String(moves.length);
+            const el = document.getElementById('moveHistory');
+            if (!moves.length) {
+                el.innerHTML = '<span class="mh-num">1.</span><span class="mh-cell latest">c4 (saran)</span><span class="mh-cell">...</span>';
+                return;
+            }
+            let out = '';
+            for (let i = 0; i < moves.length; i += 2) {
+                out += `<span class="mh-num">${i / 2 + 1}.</span>`;
+                out += `<span class="mh-cell${i === moves.length - 1 ? ' latest' : ''}">${moves[i]}</span>`;
+                out += moves[i + 1]
+                    ? `<span class="mh-cell${i + 1 === moves.length - 1 ? ' latest' : ''}">${moves[i + 1]}</span>`
+                    : `<span class="mh-cell">...</span>`;
+            }
+            el.innerHTML = out;
+        }
+
+        function renderBots() {
+            const grid = document.getElementById('botGrid');
+            grid.innerHTML = BOTS.map(b => `
+                <button class="bot-tile${b.id === activeBotId ? ' active' : ''}" type="button" data-bot="${b.id}" title="${b.name} (${b.rating})">
+                    <span class="bot-tile-emblem" style="background:${b.color};">${b.icon}</span>
+                    <span class="bot-tile-score">${b.points}</span>
+                </button>
+            `).join('');
+            grid.querySelectorAll('.bot-tile').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeBotId = btn.dataset.bot;
+                    const bot = BOTS.find(x => x.id === activeBotId);
+                    if (bot) {
+                        document.getElementById('oppAvatar').textContent = bot.icon;
+                        document.getElementById('oppName').textContent = bot.name;
+                        document.getElementById('oppRating').textContent = `(${bot.rating})`;
+                        document.getElementById('botPortrait').textContent = bot.icon;
+                        document.getElementById('botQuote').textContent = bot.quote;
+                        document.getElementById('botTitle').textContent = bot.name;
+                        document.getElementById('botRating').textContent = bot.rating;
+                    }
+                    renderBots();
+                });
+            });
+        }
+
+        // ---- Controls ----
+        document.getElementById('btnFlipBoard').addEventListener('click', () => {
+            orientation = orientation === 'w' ? 'b' : 'w';
+            renderBoard();
+        });
+
+        document.getElementById('btnToggleArrow').addEventListener('click', (e) => {
+            showArrow = !showArrow;
+            e.target.textContent = showArrow ? 'Sembunyikan Panah' : 'Tampilkan Panah';
+            renderArrow();
+        });
+
+        document.getElementById('btnResetBoard').addEventListener('click', () => {
+            board = INITIAL_BOARD.map(r => r.slice());
+            moves = [];
+            selected = null;
+            showArrow = true;
+            document.getElementById('btnToggleArrow').textContent = 'Sembunyikan Panah';
+            updateMoves();
+            renderBoard();
+        });
+
+        document.querySelectorAll('.side-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.side-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const s = btn.dataset.side;
+                orientation = s === 'b' ? 'b' : (s === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w');
+                renderBoard();
+            });
+        });
+
+        document.getElementById('btnPlay').addEventListener('click', () => {
+            document.getElementById('btnResetBoard').click();
+        });
+
+        document.getElementById('btnMute').addEventListener('click', (e) => {
+            e.target.textContent = e.target.textContent === '🔊' ? '🔇' : '🔊';
+        });
+
+        const broadcastButton = document.getElementById('btnBroadcastView');
+        if (IS_BROADCAST_VIEW) {
+            if (broadcastButton) broadcastButton.remove();
+            document.title = 'Titan Chess — Broadcast View';
+        } else if (broadcastButton) {
+            broadcastButton.addEventListener('click', () => {
+                const url = new URL(location.href);
+                url.searchParams.set('broadcast', '1');
+                const win = window.open(url.toString(), 'TitanChessBroadcast', 'popup=yes,width=1000,height=1000');
+                if (!win) alert('Izinkan pop-up untuk membuka Broadcast View.');
+                publishBoardState();
+            });
+        }
+
+        renderBots();
+        renderBoard();
+    </script>
+</body>
+</html>
+
